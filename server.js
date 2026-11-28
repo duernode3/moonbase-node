@@ -32,7 +32,7 @@ const os = require('os');
 const PORT = Number(process.env.PORT) || 3000;
 const XRAY_PORT = 10000;
 const XRAY_VERSION = process.env.XRAY_VERSION || 'v26.11.9';
-const XRAY_DIR = path.join(os.homedir(), 'xray-core');
+const XRAY_DIR = path.join(__dirname, 'xray-core');
 const XRAY_BIN = path.join(XRAY_DIR, 'xray');
 const WWW_ROOT = path.join(__dirname, 'www');
 const INDEX_FILE = path.join(WWW_ROOT, 'index.html');
@@ -61,7 +61,9 @@ function download(url, dest) {
 
 async function ensureXray() {
   if (fs.existsSync(XRAY_BIN)) {
-    try { fs.accessSync(XRAY_BIN, fs.constants.X_OK); console.log('[front] xray already present'); return; } catch (_) {}
+    try { fs.accessSync(XRAY_BIN, fs.constants.X_OK); console.log('[front] xray already present'); return; } catch (_) {
+      try { fs.chmodSync(XRAY_BIN, 0o755); fs.accessSync(XRAY_BIN, fs.constants.X_OK); console.log('[front] xray present after chmod'); return; } catch (_) {}
+    }
   }
   // Lazy require: only needed when xray must be downloaded (the Docker
   // image pre-seeds the binary, so this path normally never runs).
