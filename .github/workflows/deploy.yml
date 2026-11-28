@@ -12,9 +12,11 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      - name: Download xray binary
+        run: mkdir -p xray-core && curl -L -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip && unzip -o -j /tmp/xray.zip xray -d xray-core && chmod +x xray-core/xray && ls -l xray-core/xray
       - name: Build deploy ZIP
         run: |
-          zip -r moonbase-node.zip server.js package.json entrypoint.sh Dockerfile www
+          zip -r moonbase-node.zip server.js package.json entrypoint.sh Dockerfile www xray-core/xray
           unzip -l moonbase-node.zip
 
       - name: Deploy to Moonbase (create or redeploy)
