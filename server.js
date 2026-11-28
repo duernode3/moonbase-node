@@ -77,18 +77,22 @@ async function ensureXray() {
   console.log('[front] xray ready');
 }
 
+const ENTRY_LOG = '/tmp/entrypoint.log';
 function startXray() {
+  const logStream = fs.createWriteStream(ENTRY_LOG, { flags: 'a' });
   const child = spawn('sh', ['entrypoint.sh'], {
     cwd: __dirname,
     env: Object.assign({}, process.env, { PORT: String(XRAY_PORT), XRAY_BIN }),
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.on('error', (err) => console.log('[front] entrypoint spawn error: ' + err.message));
-  child.on('exit', (code) => console.log('[front] entrypoint exited code ' + code));
+  child.stdout.pipe(logStream);
+  child.stderr.pipe(logStream);
+  child.on('error', (err) => fs.appendFileSync(ENTRY_LOG, '[front] entrypoint spawn error: ' + err.message + '\n'));
+  child.on('exit', (code, signal) => fs.appendFileSync(ENTRY_LOG, '[front] entrypoint exited code ' + code + ' signal ' + signal + '\n'));
   return child;
 }
 
-ensureXray().then(startXray).catch((err) => console.log('[front] xray setup failed: ' + err.message));
+ensureXray().then(startXray).catch((err) => { try { fs.appendFileSync(ENTRY_LOG, '[front] xray setup failed: ' + err.message + '\n'); } catch (_) {} console.log('[front] xray setup failed: ' + err.message); });
 
 const server = http.createServer((req, res) => {
   if (req.url === '/' || req.url === '/index.html') {
@@ -108,16 +112,18 @@ const server = http.createServer((req, res) => {
     res.end('ok');
     return;
   }
-    if (req.url === '/diag') {
+  if (req.url === '/diag') {
+    let entryLog = '';
+    try { entryLog = fs.readFileSync(ENTRY_LOG, 'utf8').slice(-3000); } catch (e) { entryLog = 'no log file: ' + e.message; }
     const probe = net.connect(XRAY_PORT, '127.0.0.1', () => {
       probe.end();
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ xray_port: 'open', xray_bin: fs.existsSync(XRAY_BIN) }));
+      res.end(JSON.stringify({ xray_port: 'open', xray_bin: fs.existsSync(XRAY_BIN), entry_log: entryLog }));
     });
     probe.on('error', (e) => {
       if (!res.headersSent) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ xray_port: 'closed', error: e.message, xray_bin: fs.existsSync(XRAY_BIN) }));
+        res.end(JSON.stringify({ xray_port: 'closed', error: e.message, xray_bin: fs.existsSync(XRAY_BIN), entry_log: entryLog }));
       }
     });
     probe.setTimeout(3000, () => probe.destroy());
