@@ -1,0 +1,55 @@
+name: Deploy to Moonbase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build deploy ZIP
+        run: |
+          zip -r moonbase-node.zip server.js package.json entrypoint.sh Dockerfile www
+          unzip -l moonbase-node.zip
+
+      - name: Deploy to Moonbase (create mission)
+        env:
+          MOONBASE_API_KEY: ${{ secrets.MOONBASE_API_KEY }}
+        run: |
+          curl -sS -N -X POST "https://upload.moonbase.cloud/api/projects/upload/stream" \
+            -H "Authorization: Bearer $MOONBASE_API_KEY" \
+            -F "file=@moonbase-node.zip" \
+            -F "name=moonbase-node" \
+            -F "displayName=moonbase-node" | tee deploy1.log
+          grep -q "event: done" deploy1.log
+
+      - name: Set environment variables
+        env:
+          MOONBASE_API_KEY: ${{ secrets.MOONBASE_API_KEY }}
+          MOONBASE_UUID: ${{ secrets.MOONBASE_UUID }}
+          MOONBASE_WS_PATH: ${{ secrets.MOONBASE_WS_PATH }}
+        run: |
+          BODY=$(jq -n --arg u "$MOONBASE_UUID" --arg w "$MOONBASE_WS_PATH" '{env: {UUID: $u, WS_PATH: $w}}')
+          curl -sS -X PUT "https://app.moonbase.cloud/api/v1/sites/moonbase-node/env" \
+            -H "Authorization: Bearer $MOONBASE_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" | tee env.json
+          python3 -c "import json;d=json.load(open('env.json'));assert d.get('count',0)==2, d;print('env vars set:', d.get('set'))"
+
+      - name: Redeploy to apply environment variables
+        env:
+          MOONBASE_API_KEY: ${{ secrets.MOONBASE_API_KEY }}
+        run: |
+          PROJECT_ID=$(curl -sS "https://app.moonbase.cloud/api/v1/sites/moonbase-node/status" -H "Authorization: Bearer $MOONBASE_API_KEY" | python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
+          echo "project_id=$PROJECT_ID"
+          curl -sS -N -X POST "https://upload.moonbase.cloud/api/projects/upload/stream" \
+            -H "Authorization: Bearer $MOONBASE_API_KEY" \
+            -F "file=@moonbase-node.zip" \
+            -F "redeployProjectId=$PROJECT_ID" | tee deploy2.log
+          grep -q "event: done" deploy2.log
+          grep -A1 "event: done" deploy2.log | head -5
