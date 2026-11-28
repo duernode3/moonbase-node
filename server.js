@@ -108,6 +108,21 @@ const server = http.createServer((req, res) => {
     res.end('ok');
     return;
   }
+    if (req.url === '/diag') {
+    const probe = net.connect(XRAY_PORT, '127.0.0.1', () => {
+      probe.end();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ xray_port: 'open', xray_bin: fs.existsSync(XRAY_BIN) }));
+    });
+    probe.on('error', (e) => {
+      if (!res.headersSent) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ xray_port: 'closed', error: e.message, xray_bin: fs.existsSync(XRAY_BIN) }));
+      }
+    });
+    probe.setTimeout(3000, () => probe.destroy());
+    return;
+  }
   const upstream = http.request(
     { host: '127.0.0.1', port: XRAY_PORT, path: req.url, method: req.method, headers: req.headers },
     (up) => {
