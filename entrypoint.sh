@@ -22,7 +22,7 @@ esac
 
 # Resolve xray binary (default to the lazy-download path; tolerate a
 # missing exec bit by chmod-ing it first)
-XRAY_BIN="${XRAY_BIN:-./xray-core/xray}"
+XRAY_BIN="${XRAY_BIN:-$HOME/xray-core/xray}"
 if [ -e "$XRAY_BIN" ]; then
   [ -x "$XRAY_BIN" ] || chmod +x "$XRAY_BIN" 2>/dev/null || true
   BIN="$XRAY_BIN"
