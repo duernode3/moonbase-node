@@ -79,6 +79,7 @@ async function ensureXray() {
 
 const ENTRY_LOG = '/tmp/entrypoint.log';
 function startXray() {
+  try { fs.chmodSync(XRAY_BIN, 0o755); } catch (_) {}
   const logStream = fs.createWriteStream(ENTRY_LOG, { flags: 'a' });
   const child = spawn('sh', ['entrypoint.sh'], {
     cwd: __dirname,
@@ -115,15 +116,18 @@ const server = http.createServer((req, res) => {
   if (req.url === '/diag') {
     let entryLog = '';
     try { entryLog = fs.readFileSync(ENTRY_LOG, 'utf8').slice(-3000); } catch (e) { entryLog = 'no log file: ' + e.message; }
+    let xrayMode = null, xraySize = null, xrayXOk = false;
+    try { const st = fs.statSync(XRAY_BIN); xrayMode = (st.mode & 0o777).toString(8); xraySize = st.size; } catch (_) {}
+    try { fs.accessSync(XRAY_BIN, fs.constants.X_OK); xrayXOk = true; } catch (_) {}
     const probe = net.connect(XRAY_PORT, '127.0.0.1', () => {
       probe.end();
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ xray_port: 'open', xray_bin: fs.existsSync(XRAY_BIN), entry_log: entryLog }));
+      res.end(JSON.stringify({ xray_port: 'open', xray_bin: fs.existsSync(XRAY_BIN), xray_mode: xrayMode, xray_size: xraySize, xray_x_ok: xrayXOk, entry_log: entryLog }));
     });
     probe.on('error', (e) => {
       if (!res.headersSent) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ xray_port: 'closed', error: e.message, xray_bin: fs.existsSync(XRAY_BIN), entry_log: entryLog }));
+        res.end(JSON.stringify({ xray_port: 'closed', error: e.message, xray_bin: fs.existsSync(XRAY_BIN), xray_mode: xrayMode, xray_size: xraySize, xray_x_ok: xrayXOk, entry_log: entryLog }));
       }
     });
     probe.setTimeout(3000, () => probe.destroy());

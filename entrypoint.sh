@@ -20,8 +20,11 @@ case "$WS_PATH" in
   *) WS_PATH="/$WS_PATH" ;;
 esac
 
-# Resolve xray binary
-if [ -n "${XRAY_BIN:-}" ] && [ -x "${XRAY_BIN}" ]; then
+# Resolve xray binary (default to the lazy-download path; tolerate a
+# missing exec bit by chmod-ing it first)
+XRAY_BIN="${XRAY_BIN:-/tmp/xray-core/xray}"
+if [ -e "$XRAY_BIN" ]; then
+  [ -x "$XRAY_BIN" ] || chmod +x "$XRAY_BIN" 2>/dev/null || true
   BIN="$XRAY_BIN"
 elif [ -x /usr/local/bin/xray ]; then
   BIN="/usr/local/bin/xray"
