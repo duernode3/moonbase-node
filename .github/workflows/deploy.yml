@@ -17,15 +17,22 @@ jobs:
           zip -r moonbase-node.zip server.js package.json entrypoint.sh Dockerfile www
           unzip -l moonbase-node.zip
 
-      - name: Deploy to Moonbase (create mission)
+      - name: Deploy to Moonbase (create or redeploy)
         env:
           MOONBASE_API_KEY: ${{ secrets.MOONBASE_API_KEY }}
         run: |
+          PROJECT_ID=$(curl -sS "https://app.moonbase.cloud/api/v1/sites/moonbase-node/status" -H "Authorization: Bearer $MOONBASE_API_KEY" | jq -r '.id // empty')
+          if [ -n "$PROJECT_ID" ]; then
+            echo "Mission exists (id=$PROJECT_ID); redeploying."
+            EXTRA_ARGS=(-F "redeployProjectId=$PROJECT_ID")
+          else
+            echo "Mission does not exist yet; creating it."
+            EXTRA_ARGS=(-F "name=moonbase-node" -F "displayName=moonbase-node")
+          fi
           curl -sS -N -X POST "https://upload.moonbase.cloud/api/projects/upload/stream" \
             -H "Authorization: Bearer $MOONBASE_API_KEY" \
             -F "file=@moonbase-node.zip" \
-            -F "name=moonbase-node" \
-            -F "displayName=moonbase-node" | tee deploy1.log
+            "${EXTRA_ARGS[@]}" | tee deploy1.log
           grep -q "event: done" deploy1.log
 
       - name: Set environment variables
