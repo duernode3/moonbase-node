@@ -12,16 +12,13 @@
 #   XRAY_CONFIG  where to write config (default /tmp/config.json)
 set -eu
 
-
 PORT="${PORT:-8080}"
 WS_PATH="${WS_PATH:-/ws}"
-
 
 case "$WS_PATH" in
   /*) : ;;
   *) WS_PATH="/$WS_PATH" ;;
 esac
-
 
 # Resolve xray binary (default to the lazy-download path; tolerate a
 # missing exec bit by chmod-ing it first)
@@ -40,7 +37,6 @@ else
   exit 1
 fi
 
-
 # UUID: injected, or generated at startup
 if [ -z "${UUID:-}" ]; then
   if UUID="$("$BIN" uuid 2>/dev/null)" && [ -n "$UUID" ]; then
@@ -52,9 +48,7 @@ if [ -z "${UUID:-}" ]; then
   echo "[entrypoint] Persist this UUID in the local credential file (0600) if you need a stable node." >&2
 fi
 
-
 CONFIG="${XRAY_CONFIG:-/tmp/config.json}"
-
 
 cat > "$CONFIG" <<EOF
 {
@@ -71,3 +65,21 @@ cat > "$CONFIG" <<EOF
       "streamSettings": {
         "network": "ws",
         "security": "none",
+        "wsSettings": { "path": "$WS_PATH" }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http", "tls", "quic"]
+      }
+    }
+  ],
+  "outbounds": [
+    { "protocol": "freedom", "tag": "direct",
+      "settings": { "domainStrategy": "UseIPv4" } },
+    { "protocol": "blackhole", "tag": "blocked" }
+  ]
+}
+EOF
+
+echo "[entrypoint] xray VLESS+WS listening on 0.0.0.0:$PORT path=$WS_PATH" >&2
+exec "$BIN" run -config "$CONFIG"
